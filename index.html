@@ -1104,16 +1104,50 @@
   }, { passive: true });
 
   const stageEl = document.getElementById('stage');
-  let sy = 0, sx = 0;
+  function swing(dy, dx){ return Math.abs(dy) > 46 && Math.abs(dy) > Math.abs(dx); }
+  let sy = 0, sx = 0, swiped = false;
   stageEl.addEventListener('touchstart', (e) => {
-    sy = e.touches[0].clientY; sx = e.touches[0].clientX;
+    sy = e.touches[0].clientY; sx = e.touches[0].clientX; swiped = false;
+  }, { passive: true });
+  /* 滑到一半就翻：OPPO 等浏览器会中途把手势吞掉，不等 touchend */
+  stageEl.addEventListener('touchmove', (e) => {
+    if(swiped) return;
+    const dy = e.touches[0].clientY - sy, dx = e.touches[0].clientX - sx;
+    if(swing(dy, dx)){ swiped = true; turn(dy < 0 ? 1 : -1); }
   }, { passive: true });
   stageEl.addEventListener('touchend', (e) => {
-    if(e.target.closest('.hscroll')) return;
-    const dy = e.changedTouches[0].clientY - sy;
-    const dx = e.changedTouches[0].clientX - sx;
-    if(Math.abs(dy) > 52 && Math.abs(dy) > Math.abs(dx)) turn(dy < 0 ? 1 : -1);
+    if(swiped || e.target.closest('.hscroll')) return;
+    const dy = e.changedTouches[0].clientY - sy, dx = e.changedTouches[0].clientX - sx;
+    if(swing(dy, dx)) turn(dy < 0 ? 1 : -1);
   }, { passive: true });
+
+  /* 指针事件兜底：部分手机浏览器吞掉 touch，pointer 仍会触发 */
+  let py = 0, px = 0, pDown = false, pFired = false;
+  stageEl.addEventListener('pointerdown', (e) => {
+    pDown = true; pFired = false; py = e.clientY; px = e.clientX;
+  }, { passive: true });
+  stageEl.addEventListener('pointermove', (e) => {
+    if(!pDown || pFired) return;
+    const dy = e.clientY - py, dx = e.clientX - px;
+    if(swing(dy, dx)){ pFired = true; turn(dy < 0 ? 1 : -1); }
+  }, { passive: true });
+  stageEl.addEventListener('pointerup', (e) => {
+    if(!pDown) return;
+    pDown = false;
+    if(pFired || e.target.closest('.hscroll')) return;
+    const dy = e.clientY - py, dx = e.clientX - px;
+    if(swing(dy, dx)) turn(dy < 0 ? 1 : -1);
+  }, { passive: true });
+  stageEl.addEventListener('pointercancel', () => { pDown = false; }, { passive: true });
+
+  /* 封面：点空白处也能进入下一屏 */
+  const coverPage = document.querySelector('.page[data-page="1"]');
+  if(coverPage){
+    coverPage.addEventListener('click', (e) => {
+      if(e.target.closest('.cm-wrap, .music-btn, .swipe-hint, #navBtns, #ui')) return;
+      turn(1);
+    });
+  }
 
   /* 兜底：点“上滑”提示也能翻页 */
   document.querySelectorAll('.footer-hint, .swipe-hint').forEach(el => {
